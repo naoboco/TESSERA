@@ -400,6 +400,79 @@ body.feedmode .rtxt{max-width:720px;width:100%;padding-bottom:calc(28px + env(sa
 }
 @media (prefers-reduced-motion:reduce){.rmain{transition:none}.reel.is-current .rmain{transform:none}}
 
+
+
+/* ---------- correction du menu sticky + installation PWA ---------- */
+header.top{
+  position:sticky !important;
+  top:0;
+  z-index:1000 !important;
+  isolation:isolate;
+  transform:translateZ(0);
+  box-shadow:0 8px 18px rgba(92,81,72,.08);
+}
+body:not(.feedmode) .view{z-index:0}
+
+.install-app-btn{
+  position:fixed;
+  right:14px;
+  bottom:calc(16px + env(safe-area-inset-bottom));
+  z-index:1200;
+  display:none;
+  align-items:center;
+  gap:7px;
+  min-height:40px;
+  padding:9px 13px;
+  border-radius:999px;
+  background:var(--ink);
+  color:var(--cream);
+  box-shadow:0 8px 22px rgba(92,81,72,.30);
+  font-family:var(--font-title);
+  font-size:.78rem;
+  font-weight:800;
+  line-height:1;
+  text-align:center;
+}
+.install-app-btn.show{display:inline-flex}
+.install-app-btn svg{width:16px;height:16px;flex:0 0 16px}
+body.feedmode .install-app-btn{display:none !important}
+
+.install-help{
+  position:fixed;
+  inset:0;
+  z-index:1400;
+  display:none;
+  place-items:end center;
+  padding:18px 14px calc(18px + env(safe-area-inset-bottom));
+  background:rgba(47,39,34,.42);
+  backdrop-filter:blur(5px);
+}
+.install-help.open{display:grid}
+.install-help-card{
+  width:min(100%,430px);
+  background:var(--card);
+  border-radius:26px;
+  box-shadow:0 20px 55px rgba(47,39,34,.30);
+  padding:20px;
+}
+.install-help-card h2{
+  margin:0 0 8px;
+  font-family:var(--font-title);
+  font-size:1.2rem;
+}
+.install-help-card p{margin:0 0 12px;font-size:.92rem}
+.install-steps{display:grid;gap:9px;margin:12px 0 16px}
+.install-step{display:flex;gap:10px;align-items:flex-start;background:var(--card-soft);border-radius:16px;padding:11px 12px;font-size:.88rem}
+.install-step b{display:grid;place-items:center;flex:0 0 25px;width:25px;height:25px;border-radius:50%;background:var(--mustard);font-family:var(--font-title)}
+.install-close{width:100%;min-height:44px;border-radius:999px;background:var(--clay);color:#fff;text-align:center;font-family:var(--font-title);font-weight:800}
+
+@media (min-width:700px){
+  .install-app-btn{right:24px;bottom:24px}
+}
+@media (max-width:360px){
+  .install-app-btn{right:10px;padding:9px 11px;font-size:.72rem}
+}
+
 </style>
 
 <link rel="manifest" href="manifest.webmanifest">
@@ -489,6 +562,21 @@ body.feedmode .rtxt{max-width:720px;width:100%;padding-bottom:calc(28px + env(sa
 </div>
 
 <button class="feedbtn" id="feedExit" aria-label="Afficher le menu"><i></i><i></i><i></i></button>
+
+
+<button class="install-app-btn" id="installAppBtn" type="button" aria-label="Installer l’application TESSERA">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <span>Installer l’app</span>
+</button>
+
+<div class="install-help" id="installHelp" role="dialog" aria-modal="true" aria-labelledby="installHelpTitle">
+  <div class="install-help-card">
+    <h2 id="installHelpTitle">Installer TESSERA</h2>
+    <p id="installHelpIntro">Ajoutez l’application à votre écran d’accueil.</p>
+    <div class="install-steps" id="installSteps"></div>
+    <button class="install-close" id="installHelpClose" type="button">Compris</button>
+  </div>
+</div>
 
 <div id="toast"></div>
 <script>
@@ -2217,13 +2305,86 @@ paintProfile();
 </script>
 
 <script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', function () {
-    navigator.serviceWorker.register('./sw.js').catch(function (error) {
-      console.warn('Service worker non enregistré :', error);
-    });
+(function(){
+  var installBtn=document.getElementById('installAppBtn');
+  var installHelp=document.getElementById('installHelp');
+  var installSteps=document.getElementById('installSteps');
+  var installIntro=document.getElementById('installHelpIntro');
+  var installClose=document.getElementById('installHelpClose');
+  var deferredInstallPrompt=null;
+
+  function isStandalone(){
+    return window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: fullscreen)').matches ||
+      window.navigator.standalone === true;
+  }
+  function isIOS(){ return /iphone|ipad|ipod/i.test(navigator.userAgent); }
+  function isSafari(){ return /safari/i.test(navigator.userAgent) && !/crios|fxios|edgios|chrome|android/i.test(navigator.userAgent); }
+  function hideInstall(){ installBtn.classList.remove('show'); }
+  function showInstall(){ if(!isStandalone()) installBtn.classList.add('show'); }
+
+  function openHelp(){
+    var ios=isIOS();
+    installIntro.textContent=ios
+      ? 'Sur iPhone ou iPad, l’installation se fait depuis Safari.'
+      : 'Votre navigateur ne peut pas ouvrir automatiquement la fenêtre d’installation. Utilisez son menu.';
+    installSteps.innerHTML=ios
+      ? '<div class="install-step"><b>1</b><span>Ouvrez cette page dans <strong>Safari</strong>.</span></div>'+ 
+        '<div class="install-step"><b>2</b><span>Touchez le bouton <strong>Partager</strong>.</span></div>'+ 
+        '<div class="install-step"><b>3</b><span>Choisissez <strong>Sur l’écran d’accueil</strong>, puis <strong>Ajouter</strong>.</span></div>'
+      : '<div class="install-step"><b>1</b><span>Ouvrez le menu du navigateur.</span></div>'+ 
+        '<div class="install-step"><b>2</b><span>Choisissez <strong>Installer l’application</strong> ou <strong>Ajouter à l’écran d’accueil</strong>.</span></div>';
+    installHelp.classList.add('open');
+  }
+  function closeHelp(){ installHelp.classList.remove('open'); installBtn.focus(); }
+
+  if(isStandalone()) hideInstall();
+  else if(isIOS() && isSafari()) showInstall();
+
+  window.addEventListener('beforeinstallprompt',function(event){
+    event.preventDefault();
+    deferredInstallPrompt=event;
+    showInstall();
   });
-}
+
+  installBtn.addEventListener('click',async function(){
+    if(isStandalone()){ hideInstall(); return; }
+    if(deferredInstallPrompt){
+      hideInstall();
+      deferredInstallPrompt.prompt();
+      try{
+        var choice=await deferredInstallPrompt.userChoice;
+        if(choice.outcome!=='accepted') showInstall();
+      }catch(e){ showInstall(); }
+      deferredInstallPrompt=null;
+    }else{
+      openHelp();
+    }
+  });
+
+  window.addEventListener('appinstalled',function(){
+    deferredInstallPrompt=null;
+    hideInstall();
+    if(installHelp.classList.contains('open')) installHelp.classList.remove('open');
+  });
+  window.matchMedia('(display-mode: standalone)').addEventListener?.('change',function(){
+    if(isStandalone()) hideInstall();
+  });
+  document.addEventListener('visibilitychange',function(){
+    if(!document.hidden && isStandalone()) hideInstall();
+  });
+  installClose.addEventListener('click',closeHelp);
+  installHelp.addEventListener('click',function(e){ if(e.target===installHelp) closeHelp(); });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape' && installHelp.classList.contains('open')) closeHelp(); });
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js').catch(function (error) {
+        console.warn('Service worker non enregistré :', error);
+      });
+    });
+  }
+})();
 </script>
 </body>
 </html>

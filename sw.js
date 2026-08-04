@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tessera-shell-v1';
+const CACHE_NAME = 'tessera-shell-v3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -32,6 +32,22 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Pour les pages : réseau d'abord, afin que les corrections GitHub
+  // apparaissent sans rester prisonnières d'un ancien cache.
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then(response => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put('./index.html', copy));
+          return response;
+        })
+        .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
+  // Pour les fichiers statiques : cache d'abord, puis mise à jour locale.
   event.respondWith(
     caches.match(event.request).then(cached => {
       if (cached) return cached;
@@ -42,7 +58,7 @@ self.addEventListener('fetch', event => {
         const copy = response.clone();
         caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
         return response;
-      }).catch(() => caches.match('./index.html'));
+      });
     })
   );
 });

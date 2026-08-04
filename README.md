@@ -30,3 +30,7 @@ Une fois le site publié en HTTPS avec GitHub Pages :
 - `icons/` : icônes de l’application.
 
 Les photographies historiques externes et les liens de vérification nécessitent une connexion Internet. Les illustrations générées intégrées au fichier restent disponibles hors ligne.
+
+## Installation sur téléphone
+
+Une fois le site publié sur GitHub Pages, un petit bouton **Installer l’app** apparaît lorsque l’installation est disponible. Il disparaît automatiquement dans l’application installée. Sur iPhone, le bouton explique les étapes Safari → Partager → Sur l’écran d’accueil.
